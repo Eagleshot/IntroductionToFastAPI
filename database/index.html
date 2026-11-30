@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopping List</title>
+    <style>
+        :root {
+            --bg: #f5f6f8;
+            --card: #ffffff;
+            --text: #1f2328;
+            --muted: #6b7280;
+            --border: #e2e5e9;
+            --accent: #059669;
+            --accent-hover: #047857;
+            --danger: #dc2626;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 2rem 1rem;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        main {
+            max-width: 720px;
+            margin: 0 auto;
+        }
+
+        h1 { margin: 0 0 1.5rem; }
+        h2 { margin: 0 0 1rem; font-size: 1.1rem; }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1.25rem;
+            margin-bottom: 1.5rem;
+        }
+
+        form {
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr;
+            gap: 0.75rem;
+        }
+
+        label {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+
+        .full { grid-column: 1 / -1; }
+
+        input {
+            font: inherit;
+            padding: 0.5rem 0.6rem;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--text);
+        }
+
+        button {
+            font: inherit;
+            border: none;
+            border-radius: 6px;
+            padding: 0.55rem 1rem;
+            cursor: pointer;
+        }
+
+        button[type="submit"] {
+            background: var(--accent);
+            color: white;
+            font-weight: 600;
+        }
+
+        button[type="submit"]:hover { background: var(--accent-hover); }
+
+        .delete {
+            background: transparent;
+            color: var(--danger);
+            padding: 0.3rem 0.6rem;
+        }
+
+        .delete:hover { background: #fee2e2; }
+
+        .error {
+            color: var(--danger);
+            font-size: 0.9rem;
+            margin: 0;
+            white-space: pre-line;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 0.6rem 0.4rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+        td.number, th.number { text-align: right; }
+        .description { color: var(--muted); font-size: 0.85rem; }
+        .empty { color: var(--muted); text-align: center; padding: 1.5rem; }
+
+        tfoot td { font-weight: 600; border-bottom: none; }
+
+        @media (max-width: 560px) {
+            form { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <h1>🛒 Shopping List</h1>
+
+    <section class="card">
+        <h2>Add item</h2>
+        <!-- The HTML constraints mirror the Pydantic model. The server validates anyway! -->
+        <form id="item-form">
+            <label>
+                Name
+                <input name="name" required maxlength="50" placeholder="e.g. Milk">
+            </label>
+            <label>
+                Price (CHF)
+                <input name="price" type="number" required min="0.01" step="0.01" placeholder="3.50">
+            </label>
+            <label>
+                Quantity
+                <input name="quantity" type="number" min="1" max="100" value="1">
+            </label>
+            <label class="full">
+                Description (optional)
+                <input name="description" maxlength="200" placeholder="e.g. low fat">
+            </label>
+            <p id="error" class="error full" hidden></p>
+            <button type="submit" class="full">Add to list</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Items</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Item</th>
+                    <th class="number">Qty</th>
+                    <th class="number">Price</th>
+                    <th class="number">Total</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="items"></tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="3">Total</td>
+                    <td class="number" id="grand-total"></td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+    </section>
+</main>
+
+<script>
+    // Same server that serves this page, so no CORS configuration is needed.
+    const API_URL = "/items";
+
+    const form = document.getElementById("item-form");
+    const errorBox = document.getElementById("error");
+    const tbody = document.getElementById("items");
+    const grandTotal = document.getElementById("grand-total");
+
+    // Format numbers as Swiss francs, e.g. 1234.5 -> "CHF 1’234.50"
+    const chf = new Intl.NumberFormat("de-CH", { style: "currency", currency: "CHF" });
+    const formatPrice = (value) => chf.format(value);
+
+    function showError(message) {
+        errorBox.textContent = message;
+        errorBox.hidden = !message;
+    }
+
+    // Turn FastAPI's error response into readable text.
+    // 422 errors contain a list of problems, other errors a simple string.
+    function errorMessage(body) {
+        if (Array.isArray(body.detail)) {
+            return body.detail.map((e) => `${e.loc.at(-1)}: ${e.msg}`).join("\n");
+        }
+        return body.detail ?? "Something went wrong";
+    }
+
+    // Read the error from a failed response. Not every error has a JSON body:
+    // e.g. if the page is opened with another server (like VS Code's Live Server),
+    // the requests go to that server, which knows nothing about /items.
+    async function readError(response) {
+        const text = await response.text();
+        try {
+            return errorMessage(JSON.parse(text));
+        } catch {
+            return `${response.status} ${response.statusText}: no answer from the FastAPI server.\n`
+                + "Start it with 'uvicorn main:app --reload' and open http://127.0.0.1:8000";
+        }
+    }
+
+    // GET /items
+    async function loadItems() {
+        try {
+            const response = await fetch(API_URL);
+            if (!response.ok) {
+                throw new Error(await readError(response));
+            }
+            renderItems(await response.json());
+        } catch (error) {
+            showError(error.message);
+        }
+    }
+
+    // POST /items
+    async function createItem(item) {
+        const response = await fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(item),
+        });
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        return response.json();
+    }
+
+    // DELETE /items/{item_id}
+    async function deleteItem(id) {
+        const response = await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+        // 204 has no body; a 404 means someone else already deleted it, so just reload.
+        if (!response.ok && response.status !== 404) {
+            showError(await readError(response));
+            return;
+        }
+        await loadItems();
+    }
+
+    function renderItems(items) {
+        tbody.replaceChildren();
+
+        if (items.length === 0) {
+            const row = tbody.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = 5;
+            cell.className = "empty";
+            cell.textContent = "Your shopping list is empty.";
+        }
+
+        let total = 0;
+        for (const item of items) {
+            const row = tbody.insertRow();
+
+            // textContent (instead of innerHTML) makes sure that user input
+            // like "<script>" is shown as text and never executed.
+            const nameCell = row.insertCell();
+            nameCell.textContent = item.name;
+            if (item.description) {
+                const description = document.createElement("div");
+                description.className = "description";
+                description.textContent = item.description;
+                nameCell.append(description);
+            }
+
+            const lineTotal = item.price * item.quantity;
+            total += lineTotal;
+
+            for (const value of [item.quantity, formatPrice(item.price), formatPrice(lineTotal)]) {
+                const cell = row.insertCell();
+                cell.className = "number";
+                cell.textContent = value;
+            }
+
+            const deleteButton = document.createElement("button");
+            deleteButton.className = "delete";
+            deleteButton.textContent = "✕";
+            deleteButton.title = `Delete ${item.name}`;
+            deleteButton.addEventListener("click", () => deleteItem(item.id));
+            row.insertCell().append(deleteButton);
+        }
+
+        grandTotal.textContent = formatPrice(total);
+    }
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault(); // Don't reload the page
+        const data = new FormData(form);
+
+        const item = {
+            name: data.get("name").trim(),
+            description: data.get("description").trim() || null,
+            price: Number(data.get("price")),
+            quantity: Number(data.get("quantity") || 1),
+        };
+
+        try {
+            await createItem(item);
+            form.reset();
+            showError("");
+            await loadItems();
+        } catch (error) {
+            showError(error.message);
+        }
+    });
+
+    loadItems();
+</script>
+</body>
+</html>

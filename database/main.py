@@ -3,9 +3,11 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 DB_PATH = Path(__file__).parent / "shopping_list.db"
+FRONTEND_PATH = Path(__file__).parent / "index.html"
 
 app = FastAPI()
 
@@ -50,6 +52,11 @@ def create_table():
 
 # Create the table once when the server starts
 create_table()
+
+@app.get("/", include_in_schema=False)
+def frontend():
+    """Serve the web frontend (index.html)."""
+    return FileResponse(FRONTEND_PATH)
 
 @app.post("/items", status_code=201)
 def create_item(item: Item, db: Database) -> StoredItem:
