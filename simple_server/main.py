@@ -27,3 +27,11 @@ def get_item(item_id: int) -> str:
     if item_id < 0 or item_id >= len(items):
         raise HTTPException(status_code=404, detail=f"Index {item_id} out of range {len(items)}")
     return items[item_id]
+
+@app.delete("/items/{item_id}")
+def delete_item(item_id: int) -> list[str]:
+    """Delete a specific item from the items list."""
+    if item_id < 0 or item_id >= len(items):
+        raise HTTPException(status_code=404, detail=f"Index {item_id} out of range {len(items)}")
+    items.pop(item_id)
+    return items

@@ -1,4 +1,3 @@
-fastapi[all]
-matplotlib
+fastapi[standard]
 requests
-opencv-python
+pytest

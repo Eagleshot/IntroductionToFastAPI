@@ -1,16 +1,12 @@
-import cv2
-import numpy as np
 import requests
-import matplotlib.pyplot as plt
 
-API_URL = "http://127.0.0.1:8002/image"
+API_URL = "http://127.0.0.1:8000/image"
 
-resp = requests.get(API_URL, stream=True)
-print(resp.status_code)
-image = np.asarray(bytearray(resp.raw.read()), dtype="uint8")
-image = cv2.imdecode(image, cv2.IMREAD_COLOR)
-image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+resp = requests.get(API_URL)
+resp.raise_for_status()  # Raise an error if the status code is not 2xx
+print(resp.status_code, resp.headers["content-type"])
 
-plt.imshow(image)
-plt.axis('off')
-plt.show()
+with open("downloaded_sheep.jpg", "wb") as f:
+    f.write(resp.content)
+
+print("Image saved as downloaded_sheep.jpg")
