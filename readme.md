@@ -493,3 +493,6 @@ Try to use what you have learned: different HTTP methods, path and query paramet
 *   [FastAPI Official Tutorial](https://fastapi.tiangolo.com/tutorial/)
 *   [FastAPI Course for Beginners](https://www.youtube.com/watch?v=iWS9ogMPOI0)
 *   [Building A Python CRUD API With FastAPI](https://www.youtube.com/watch?v=34cqrIp5ANg)
+
+# Part 2
+Continue with [part 2](part2/readme.md): users and login, a frontend built with AI, and deployment. 🚀

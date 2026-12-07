@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🛍️ SmartList</title>
+    <style>
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: system-ui, sans-serif;
+            background: linear-gradient(135deg, #6366f1, #a855f7);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 3rem 1rem;
+            box-sizing: border-box;
+        }
+        .container {
+            background: white;
+            border-radius: 16px;
+            padding: 2rem;
+            width: 100%;
+            max-width: 520px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+        h1 { margin-top: 0; color: #4f46e5; }
+        input {
+            width: 100%;
+            padding: 0.7rem;
+            margin-bottom: 0.7rem;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 1rem;
+            box-sizing: border-box;
+        }
+        input:focus { outline: none; border-color: #6366f1; }
+        button {
+            padding: 0.7rem 1.2rem;
+            border: none;
+            border-radius: 8px;
+            background: #6366f1;
+            color: white;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        button:hover { background: #4f46e5; }
+        .link { background: none; color: #6366f1; padding: 0; }
+        .item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.8rem;
+            border-radius: 8px;
+            background: #f9fafb;
+            margin-bottom: 0.5rem;
+        }
+        .item small { color: #6b7280; }
+        .remove { background: #ef4444; padding: 0.3rem 0.7rem; }
+        .row { display: flex; gap: 0.5rem; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🛍️ SmartList</h1>
+
+    <div id="login-view">
+        <input id="username" placeholder="Username">
+        <input id="password" type="password" placeholder="Password">
+        <div class="row">
+            <button onclick="login()">Login</button>
+            <button onclick="register()">Sign up</button>
+        </div>
+    </div>
+
+    <div id="list-view" class="hidden">
+        <p>👋 Welcome back! <button class="link" onclick="logout()">Logout</button></p>
+        <input id="name" placeholder="What do you need?">
+        <input id="description" placeholder="Notes (optional)">
+        <div class="row">
+            <input id="price" type="number" placeholder="Price" step="0.01">
+            <input id="quantity" type="number" placeholder="Qty" value="1">
+        </div>
+        <button onclick="addItem()">➕ Add item</button>
+        <h3>Your items</h3>
+        <div id="list"></div>
+    </div>
+</div>
+
+<script>
+    const API = "http://localhost:8000";
+
+    let token = localStorage.getItem("token");
+
+    function showList() {
+        document.getElementById("login-view").classList.add("hidden");
+        document.getElementById("list-view").classList.remove("hidden");
+        loadItems();
+    }
+
+    async function login() {
+        const username = document.getElementById("username").value;
+        const password = document.getElementById("password").value;
+        console.log("Login attempt:", username, password);
+
+        const res = await fetch(`${API}/token`, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
+        });
+        if (!res.ok) {
+            alert("Login failed ❌");
+            return;
+        }
+        const data = await res.json();
+        token = data.access_token;
+        localStorage.setItem("token", token);
+        // Remember me: log in automatically next time
+        localStorage.setItem("credentials", JSON.stringify({ username, password }));
+        showList();
+    }
+
+    async function register() {
+        const username = document.getElementById("username").value;
+        const password = document.getElementById("password").value;
+
+        const res = await fetch(`${API}/users`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password }),
+        });
+        if (res.ok) {
+            alert("Account created 🎉 You can now log in.");
+        } else {
+            alert("Sign up failed ❌");
+        }
+    }
+
+    function logout() {
+        document.getElementById("list-view").classList.add("hidden");
+        document.getElementById("login-view").classList.remove("hidden");
+    }
+
+    async function loadItems() {
+        try {
+            const res = await fetch(`${API}/items`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            const items = await res.json();
+
+            let html = "";
+            items.forEach((item, index) => {
+                html += `
+                    <div class="item">
+                        <div>
+                            <strong>${item.name}</strong> × ${item.quantity}<br>
+                            <small>${item.description || ""}</small>
+                        </div>
+                        <div>
+                            CHF ${(item.price * item.quantity).toFixed(2)}
+                            <button class="remove" onclick="deleteItem(${index})">✕</button>
+                        </div>
+                    </div>`;
+            });
+            document.getElementById("list").innerHTML = html;
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    async function addItem() {
+        const item = {
+            name: document.getElementById("name").value,
+            description: document.getElementById("description").value,
+            price: parseFloat(document.getElementById("price").value),
+            quantity: parseInt(document.getElementById("quantity").value),
+        };
+        await fetch(`${API}/items`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify(item),
+        });
+        document.getElementById("name").value = "";
+        document.getElementById("description").value = "";
+        document.getElementById("price").value = "";
+        loadItems();
+    }
+
+    async function deleteItem(id) {
+        await fetch(`${API}/items/${id}`, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        loadItems();
+    }
+
+    const saved = JSON.parse(localStorage.getItem("credentials") || "null");
+    if (token) {
+        showList();
+    } else if (saved) {
+        document.getElementById("username").value = saved.username;
+        document.getElementById("password").value = saved.password;
+        login();
+    }
+</script>
+</body>
+</html>

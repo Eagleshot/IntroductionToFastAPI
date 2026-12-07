@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopping List</title>
+    <style>
+        :root {
+            --bg: #f5f6f8;
+            --card: #ffffff;
+            --text: #1f2328;
+            --muted: #6b7280;
+            --border: #e2e5e9;
+            --accent: #059669;
+            --accent-hover: #047857;
+            --danger: #dc2626;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 2rem 1rem;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        main {
+            max-width: 720px;
+            margin: 0 auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        h1 { margin: 0; }
+        h2 { margin: 0 0 1rem; font-size: 1.1rem; }
+
+        .user { color: var(--muted); font-size: 0.9rem; }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1.25rem;
+            margin-bottom: 1.5rem;
+        }
+
+        form {
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr;
+            gap: 0.75rem;
+        }
+
+        #auth-form { grid-template-columns: 1fr 1fr; }
+
+        label {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+
+        .full { grid-column: 1 / -1; }
+
+        input {
+            font: inherit;
+            padding: 0.5rem 0.6rem;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--text);
+        }
+
+        button {
+            font: inherit;
+            border: none;
+            border-radius: 6px;
+            padding: 0.55rem 1rem;
+            cursor: pointer;
+        }
+
+        .primary {
+            background: var(--accent);
+            color: white;
+            font-weight: 600;
+        }
+
+        .primary:hover { background: var(--accent-hover); }
+
+        .secondary {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text);
+        }
+
+        .secondary:hover { background: var(--bg); }
+
+        .delete {
+            background: transparent;
+            color: var(--danger);
+            padding: 0.3rem 0.6rem;
+        }
+
+        .delete:hover { background: #fee2e2; }
+
+        .error {
+            color: var(--danger);
+            font-size: 0.9rem;
+            margin: 0;
+            white-space: pre-line;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 0.6rem 0.4rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+        td.number, th.number { text-align: right; }
+        .description { color: var(--muted); font-size: 0.85rem; }
+        .empty { color: var(--muted); text-align: center; padding: 1.5rem; }
+
+        tfoot td { font-weight: 600; border-bottom: none; }
+
+        @media (max-width: 560px) {
+            form, #auth-form { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <h1>🛒 Shopping List</h1>
+        <div id="user-info" hidden>
+            <span class="user">Logged in as <strong id="username"></strong></span>
+            <button id="logout" class="secondary">Log out</button>
+        </div>
+    </header>
+
+    <!-- Shown when the user is NOT logged in -->
+    <section id="auth-section" class="card" hidden>
+        <h2>Log in or register</h2>
+        <form id="auth-form">
+            <label>
+                Username
+                <input name="username" required autocomplete="username">
+            </label>
+            <label>
+                Password
+                <input name="password" type="password" required autocomplete="current-password">
+            </label>
+            <p id="auth-error" class="error full" hidden></p>
+            <button type="submit" value="login" class="primary">Log in</button>
+            <button type="submit" value="register" class="secondary">Register</button>
+        </form>
+    </section>
+
+    <!-- Shown when the user IS logged in -->
+    <div id="app-section" hidden>
+        <section class="card">
+            <h2>Add item</h2>
+            <form id="item-form">
+                <label>
+                    Name
+                    <input name="name" required maxlength="50" placeholder="e.g. Milk">
+                </label>
+                <label>
+                    Price (CHF)
+                    <input name="price" type="number" required min="0.01" step="0.01" placeholder="3.50">
+                </label>
+                <label>
+                    Quantity
+                    <input name="quantity" type="number" min="1" max="100" value="1">
+                </label>
+                <label class="full">
+                    Description (optional)
+                    <input name="description" maxlength="200" placeholder="e.g. low fat">
+                </label>
+                <p id="error" class="error full" hidden></p>
+                <button type="submit" class="primary full">Add to list</button>
+            </form>
+        </section>
+
+        <section class="card">
+            <h2>Items</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Item</th>
+                        <th class="number">Qty</th>
+                        <th class="number">Price</th>
+                        <th class="number">Total</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="items"></tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="3">Total</td>
+                        <td class="number" id="grand-total"></td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </section>
+    </div>
+</main>
+
+<script>
+    // Relative URLs: the requests go to the server that served this page.
+    // This works locally AND after deployment, without any CORS configuration.
+    const API_URL = "";
+
+    const authSection = document.getElementById("auth-section");
+    const authForm = document.getElementById("auth-form");
+    const authError = document.getElementById("auth-error");
+    const appSection = document.getElementById("app-section");
+    const userInfo = document.getElementById("user-info");
+    const usernameLabel = document.getElementById("username");
+    const itemForm = document.getElementById("item-form");
+    const errorBox = document.getElementById("error");
+    const tbody = document.getElementById("items");
+    const grandTotal = document.getElementById("grand-total");
+
+    // Format numbers as Swiss francs, e.g. 1234.5 -> "CHF 1’234.50"
+    const chf = new Intl.NumberFormat("de-CH", { style: "currency", currency: "CHF" });
+    const formatPrice = (value) => chf.format(value);
+
+    // --- Token storage ---------------------------------------------------------
+    // sessionStorage keeps the token when the page is reloaded and deletes it when
+    // the tab is closed. Like localStorage, any script on this page can read it,
+    // so it's important that we never execute user input (see renderItems).
+    const getToken = () => sessionStorage.getItem("token");
+    const setToken = (token) => sessionStorage.setItem("token", token);
+    const clearToken = () => sessionStorage.removeItem("token");
+
+    function showMessage(box, message) {
+        box.textContent = message;
+        box.hidden = !message;
+    }
+
+    // Turn FastAPI's error response into readable text.
+    // 422 errors contain a list of problems, other errors a simple string.
+    function errorMessage(body) {
+        if (Array.isArray(body.detail)) {
+            return body.detail.map((e) => `${e.loc.at(-1)}: ${e.msg}`).join("\n");
+        }
+        return body.detail ?? "Something went wrong";
+    }
+
+    async function readError(response) {
+        const text = await response.text();
+        try {
+            return errorMessage(JSON.parse(text));
+        } catch {
+            // Not JSON: the answer didn't come from FastAPI. Usually this page was opened
+            // from another server (e.g. "python -m http.server 5500" or Live Server),
+            // so the relative URLs go to that server instead of the API.
+            return `${response.status} ${response.statusText}: no answer from the FastAPI server. ` +
+                `Open this page via FastAPI (e.g. http://127.0.0.1:8000), not via another web server.`;
+        }
+    }
+
+    // Send a request with the token. If the token is invalid or expired (401),
+    // go back to the login form instead of showing a broken page.
+    async function apiFetch(path, options = {}) {
+        const response = await fetch(API_URL + path, {
+            ...options,
+            headers: { ...options.headers, Authorization: `Bearer ${getToken()}` },
+        });
+        if (response.status === 401) {
+            logout("Your session has expired. Please log in again.");
+            throw new Error("Not logged in");
+        }
+        return response;
+    }
+
+    // --- Login, registration, logout -------------------------------------------
+
+    // POST /token expects form data (not JSON), as defined by the OAuth2 standard.
+    async function login(username, password) {
+        const response = await fetch(API_URL + "/token", {
+            method: "POST",
+            body: new URLSearchParams({ username, password }),
+        });
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        setToken((await response.json()).access_token);
+    }
+
+    async function register(username, password) {
+        const response = await fetch(API_URL + "/users", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password }),
+        });
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+    }
+
+    function logout(message = "") {
+        clearToken();
+        appSection.hidden = true;
+        userInfo.hidden = true;
+        authSection.hidden = false;
+        tbody.replaceChildren();
+        showMessage(authError, message);
+    }
+
+    // Show the shopping list if we have a valid token, otherwise the login form.
+    async function start() {
+        if (!getToken()) {
+            logout();
+            return;
+        }
+        try {
+            const response = await apiFetch("/users/me");
+            usernameLabel.textContent = (await response.json()).username;
+            authSection.hidden = true;
+            appSection.hidden = false;
+            userInfo.hidden = false;
+            showMessage(errorBox, "");
+            await loadItems();
+        } catch {
+            // apiFetch already switched to the login form
+        }
+    }
+
+    authForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const data = new FormData(authForm);
+        const username = data.get("username").trim();
+        const password = data.get("password");
+
+        try {
+            // event.submitter is the button that was clicked
+            if (event.submitter.value === "register") {
+                await register(username, password);
+            }
+            await login(username, password);
+            authForm.reset();
+            showMessage(authError, "");
+            await start();
+        } catch (error) {
+            showMessage(authError, error.message);
+        }
+    });
+
+    document.getElementById("logout").addEventListener("click", () => logout());
+
+    // --- Items -----------------------------------------------------------------
+
+    async function loadItems() {
+        try {
+            const response = await apiFetch("/items");
+            if (!response.ok) {
+                throw new Error(await readError(response));
+            }
+            renderItems(await response.json());
+        } catch (error) {
+            showMessage(errorBox, error.message);
+        }
+    }
+
+    async function createItem(item) {
+        const response = await apiFetch("/items", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(item),
+        });
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+    }
+
+    // Items are identified by their position (index) in the list, like in part 1.
+    async function deleteItem(index) {
+        try {
+            const response = await apiFetch(`/items/${index}`, { method: "DELETE" });
+            if (!response.ok && response.status !== 404) {
+                showMessage(errorBox, await readError(response));
+                return;
+            }
+            await loadItems();
+        } catch (error) {
+            showMessage(errorBox, error.message);
+        }
+    }
+
+    function renderItems(items) {
+        tbody.replaceChildren();
+
+        if (items.length === 0) {
+            const row = tbody.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = 5;
+            cell.className = "empty";
+            cell.textContent = "Your shopping list is empty.";
+        }
+
+        let total = 0;
+        for (const [index, item] of items.entries()) {
+            const row = tbody.insertRow();
+
+            // textContent (instead of innerHTML) makes sure that user input
+            // like "<script>" is shown as text and never executed.
+            const nameCell = row.insertCell();
+            nameCell.textContent = item.name;
+            if (item.description) {
+                const description = document.createElement("div");
+                description.className = "description";
+                description.textContent = item.description;
+                nameCell.append(description);
+            }
+
+            const lineTotal = item.price * item.quantity;
+            total += lineTotal;
+
+            for (const value of [item.quantity, formatPrice(item.price), formatPrice(lineTotal)]) {
+                const cell = row.insertCell();
+                cell.className = "number";
+                cell.textContent = value;
+            }
+
+            const deleteButton = document.createElement("button");
+            deleteButton.className = "delete";
+            deleteButton.textContent = "✕";
+            deleteButton.title = `Delete ${item.name}`;
+            deleteButton.addEventListener("click", () => deleteItem(index));
+            row.insertCell().append(deleteButton);
+        }
+
+        grandTotal.textContent = formatPrice(total);
+    }
+
+    itemForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const data = new FormData(itemForm);
+
+        const item = {
+            name: data.get("name").trim(),
+            description: data.get("description").trim() || null,
+            price: Number(data.get("price")),
+            quantity: Number(data.get("quantity") || 1),
+        };
+
+        try {
+            await createItem(item);
+            itemForm.reset();
+            showMessage(errorBox, "");
+            await loadItems();
+        } catch (error) {
+            showMessage(errorBox, error.message);
+        }
+    });
+
+    start();
+</script>
+</body>
+</html>
